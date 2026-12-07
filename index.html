@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0f172a">
+  <meta name="description" content="Analyze Scratch project architecture and surface actionable BlockBoost optimizations.">
+  <title>BlockBoost — Scratch Architecture Analyzer</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0f172a;
+      --panel: #151f33;
+      --panel-2: #111b2e;
+      --line: #29364d;
+      --muted: #9aa8bd;
+      --text: #f3f6fb;
+      --orange: #ff5f00;
+      --green: #10b981;
+      --red: #fb7185;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      min-width: 320px;
+      min-height: 100vh;
+      margin: 0;
+      color: var(--text);
+      background: radial-gradient(ellipse at 80% -20%, #26314b 0, transparent 48%), var(--bg);
+    }
+    button, textarea { font: inherit; }
+    .shell { width: min(1120px, calc(100% - 40px)); margin: 0 auto; }
+    header { border-bottom: 1px solid rgba(154,168,189,.16); }
+    .topbar { height: 76px; display: flex; align-items: center; justify-content: space-between; }
+    .brand { display: flex; align-items: center; gap: 12px; font-size: 19px; font-weight: 800; letter-spacing: -.04em; }
+    .brand-mark { width: 35px; height: 35px; display: grid; place-items: center; border-radius: 10px; color: white; background: var(--orange); box-shadow: 0 0 24px #ff5f0040; }
+    .brand-mark svg { width: 21px; height: 21px; }
+    .brand span:last-child { color: var(--orange); }
+    .status { display: inline-flex; align-items: center; gap: 8px; color: #b7c5d8; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+    .status i { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 12px #10b981; }
+    main { padding: 66px 0 72px; }
+    .eyebrow { color: var(--orange); font-size: 12px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; }
+    h1 { max-width: 750px; margin: 14px 0 14px; font-size: clamp(36px, 6vw, 58px); line-height: 1.04; letter-spacing: -.055em; }
+    h1 em { color: var(--orange); font-style: normal; }
+    .intro { max-width: 680px; margin: 0; color: var(--muted); font-size: 16px; line-height: 1.7; }
+    .workspace { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; margin-top: 40px; align-items: start; }
+    .card { border: 1px solid var(--line); border-radius: 14px; background: linear-gradient(160deg, #18243a, var(--panel-2)); box-shadow: 0 18px 50px #00000020; }
+    .input-card { padding: 22px; }
+    .section-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 17px; }
+    h2 { margin: 0; font-size: 15px; letter-spacing: -.01em; }
+    .hint { color: var(--muted); font-size: 12px; }
+    .dropzone { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 17px; border: 1px dashed #46546d; border-radius: 10px; background: #0e1728; }
+    .drop-copy { display: flex; align-items: center; gap: 13px; }
+    .upload-icon { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 9px; color: var(--orange); background: #ff5f001a; font-size: 19px; }
+    .drop-copy strong { display: block; font-size: 13px; }
+    .drop-copy small { display: block; margin-top: 4px; color: var(--muted); font-size: 11px; }
+    .file-button, .analyze-button { display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 8px; cursor: pointer; font-weight: 800; transition: transform .15s ease, filter .15s ease; }
+    .file-button:hover, .analyze-button:hover { filter: brightness(1.08); transform: translateY(-1px); }
+    .file-button { min-height: 38px; padding: 0 13px; color: var(--text); background: #29364d; font-size: 12px; white-space: nowrap; }
+    input[type=file] { display: none; }
+    .or { display: flex; align-items: center; gap: 12px; margin: 18px 0; color: #77869d; font-size: 10px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+    .or::before, .or::after { height: 1px; flex: 1; background: var(--line); content: ""; }
+    textarea { display: block; width: 100%; min-height: 235px; resize: vertical; padding: 15px; border: 1px solid var(--line); border-radius: 9px; outline: none; color: #dce5f2; background: #0c1423; font: 12px/1.65 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    textarea:focus { border-color: #ff5f0080; box-shadow: 0 0 0 3px #ff5f0015; }
+    .actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; }
+    .privacy { color: var(--muted); font-size: 11px; }
+    .analyze-button { min-height: 44px; padding: 0 18px; color: white; background: var(--orange); box-shadow: 0 8px 22px #ff5f0030; font-size: 13px; }
+    .side-card { padding: 22px; }
+    .side-card h2 { margin-bottom: 18px; }
+    .metric { padding: 14px 0; border-top: 1px solid var(--line); }
+    .metric strong { display: block; margin-bottom: 6px; color: var(--green); font-size: 13px; }
+    .metric span { color: var(--muted); font-size: 12px; line-height: 1.55; }
+    .side-note { margin-top: 18px; padding: 13px; border: 1px solid #10b98133; border-radius: 9px; color: #a6e8d1; background: #10b9810c; font-size: 11px; line-height: 1.55; }
+    .results { display: none; margin-top: 22px; }
+    .results.visible { display: block; }
+    .results-header { display: flex; align-items: end; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+    .results-header h2 { font-size: 18px; }
+    .result-count { color: var(--muted); font-size: 12px; }
+    .result-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .result-panel { min-height: 130px; padding: 18px; }
+    .result-panel h3 { margin: 0 0 13px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
+    .result-panel.issues h3 { color: var(--red); }
+    .result-panel.suggestions h3 { color: var(--green); }
+    .result-list { display: grid; gap: 10px; }
+    .result-item { padding: 12px; border-radius: 8px; color: #d7e0ed; background: #0c1423; font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+    .empty { color: var(--muted); font-size: 12px; line-height: 1.6; }
+    .error { display: none; margin-top: 12px; color: #fecdd3; font-size: 12px; }
+    .error.visible { display: block; }
+    footer { padding: 22px 0 30px; border-top: 1px solid rgba(154,168,189,.16); color: #78879e; font-size: 11px; }
+    @media (max-width: 780px) {
+      main { padding-top: 48px; }
+      .workspace { grid-template-columns: 1fr; }
+      .side-card { order: 2; }
+    }
+    @media (max-width: 520px) {
+      .shell { width: min(100% - 28px, 1120px); }
+      .topbar { height: 64px; }
+      .status { font-size: 10px; }
+      .input-card { padding: 16px; }
+      .dropzone { align-items: flex-start; flex-direction: column; }
+      .actions { align-items: flex-start; flex-direction: column; }
+      .analyze-button { width: 100%; }
+      .result-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="shell topbar">
+      <div class="brand" aria-label="BlockBoost"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M13.2 2.5 5.5 13h5.2l-.8 8.5L18.5 10h-5.2l-.1-7.5Z" fill="currentColor"/></svg></span><span>Block<span>Boost</span></span></div>
+      <div class="status"><i></i> Analyzer ready</div>
+    </div>
+  </header>
+
+  <main class="shell">
+    <div class="eyebrow">Scratch architecture intelligence</div>
+    <h1>Make every thread<br><em>work smarter.</em></h1>
+    <p class="intro">Run a structural scan on your Scratch project. BlockBoost surfaces execution bottlenecks and returns focused optimization guidance for your project architecture.</p>
+
+    <div class="workspace">
+      <section class="card input-card" aria-labelledby="input-title">
+        <div class="section-heading">
+          <h2 id="input-title">Project input</h2>
+          <span class="hint">Scratch project JSON</span>
+        </div>
+        <div class="dropzone">
+          <div class="drop-copy"><span class="upload-icon" aria-hidden="true">↥</span><span><strong>Load a project architecture</strong><small>Select a JSON export or paste project data below</small></span></div>
+          <label class="file-button" for="project-file">Choose JSON file</label>
+          <input id="project-file" type="file" accept=".json,application/json">
+        </div>
+        <div class="or">or paste JSON</div>
+        <textarea id="project-json" spellcheck="false" aria-label="Scratch project JSON" placeholder='{"targets":[{"name":"Sprite1","blocks":{}}]}'></textarea>
+        <div id="error" class="error" role="alert"></div>
+        <div class="actions">
+          <span class="privacy">Analysis runs locally in your browser.</span>
+          <button id="analyze" class="analyze-button" type="button">Analyze project <span aria-hidden="true">&nbsp;→</span></button>
+        </div>
+        <section id="results" class="results" aria-live="polite">
+          <div class="results-header"><h2>Scan report</h2><span id="result-count" class="result-count"></span></div>
+          <div class="result-grid">
+            <div class="card result-panel issues"><h3>Architecture signals</h3><div id="issues" class="result-list"></div></div>
+            <div class="card result-panel suggestions"><h3>Boost recommendations</h3><div id="suggestions" class="result-list"></div></div>
+          </div>
+        </section>
+      </section>
+
+      <aside class="card side-card">
+        <h2>What the engine checks</h2>
+        <div class="metric"><strong>Thread throttling</strong><span>Uncapped forever loops that can consume host CPU.</span></div>
+        <div class="metric"><strong>Event saturation</strong><span>Broadcast listener pools that create event-thread contention.</span></div>
+        <div class="metric"><strong>Execution depth</strong><span>Deeply nested conditional layers and complex branch stacks.</span></div>
+        <div class="metric"><strong>Workspace integrity</strong><span>Orphaned block fragments and redundant rendering triggers.</span></div>
+        <div class="metric"><strong>Spatial structure</strong><span>Shared hard-coded positions across multiple sprites.</span></div>
+        <div class="side-note">Designed for Scratch creators who want clear, actionable architecture signals—not noisy lint.</div>
+      </aside>
+    </div>
+  </main>
+
+  <footer><div class="shell">BLOCKBOOST <span aria-hidden="true">/</span> Scratch architecture analyzer <span aria-hidden="true">/</span> Client-side processing</div></footer>
+
+  <script src="optimizeScratchCode.js"></script>
+  <script>
+    (() => {
+      const fileInput = document.getElementById("project-file");
+      const textarea = document.getElementById("project-json");
+      const analyzeButton = document.getElementById("analyze");
+      const error = document.getElementById("error");
+      const results = document.getElementById("results");
+      const issuesElement = document.getElementById("issues");
+      const suggestionsElement = document.getElementById("suggestions");
+      const resultCount = document.getElementById("result-count");
+
+      const showList = (element, entries, emptyMessage) => {
+        element.replaceChildren();
+        if (!entries.length) {
+          const empty = document.createElement("div");
+          empty.className = "empty";
+          empty.textContent = emptyMessage;
+          element.append(empty);
+          return;
+        }
+        entries.forEach((entry) => {
+          const item = document.createElement("div");
+          item.className = "result-item";
+          item.textContent = entry;
+          element.append(item);
+        });
+      };
+
+      fileInput.addEventListener("change", async () => {
+        const file = fileInput.files && fileInput.files[0];
+        if (!file) return;
+        try {
+          textarea.value = await file.text();
+          error.classList.remove("visible");
+        } catch {
+          error.textContent = "Could not read that file. Try pasting the project JSON instead.";
+          error.classList.add("visible");
+        }
+      });
+
+      analyzeButton.addEventListener("click", () => {
+        error.classList.remove("visible");
+        let project;
+        try {
+          project = JSON.parse(textarea.value);
+        } catch {
+          error.textContent = "The input is not valid JSON. Check the file or pasted project data and try again.";
+          error.classList.add("visible");
+          return;
+        }
+
+        if (typeof optimizeScratchCode !== "function") {
+          error.textContent = "The analyzer engine could not be loaded. Refresh the page and try again.";
+          error.classList.add("visible");
+          return;
+        }
+
+        const report = optimizeScratchCode(project);
+        if (!report || !Array.isArray(report.issuesFound) || !Array.isArray(report.boostSuggestions)) {
+          error.textContent = "This project data does not match the expected Scratch targets schema.";
+          error.classList.add("visible");
+          return;
+        }
+
+        showList(issuesElement, report.issuesFound, "No architectural issues detected in this scan.");
+        showList(suggestionsElement, report.boostSuggestions, "No optimization actions needed based on this scan.");
+        resultCount.textContent = `${report.issuesFound.length} signal${report.issuesFound.length === 1 ? "" : "s"} · ${report.boostSuggestions.length} recommendation${report.boostSuggestions.length === 1 ? "" : "s"}`;
+        results.classList.add("visible");
+        results.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      });
+    })();
+  </script>
+</body>
+</html>
