@@ -1,5 +1,3 @@
-# Scratch Project Editor
-
 A static, browser-based Scratch SB3 editor designed for GitHub Pages. It does not need a server or build step.
 
 ## Use
@@ -9,7 +7,7 @@ A static, browser-based Scratch SB3 editor designed for GitHub Pages. It does no
 3. Edit sprite/stage properties, replace costume or sound files, or edit the raw `project.json`.
 4. Choose **Download .sb3** and open the downloaded archive in Scratch to validate it.
 
-The app reads and writes local project files in the browser. Public-project loading fetches project JSON and media directly from Scratch's public hosts, so browser CORS/network availability may vary. JSZip is loaded from jsDelivr to unpack and generate the SB3 archive; an internet connection is required for that library unless it is self-hosted.
+Public-project loading first requests project JSON from Scratch's public JSON endpoints and then fetches every referenced asset. Scratch may return HTTP 403 or block cross-origin requests on some networks even for public projects; in that case, download the project from Scratch's editor with **File → Save to your computer** and open the `.sb3` locally.
 
 ## Supported edits
 
