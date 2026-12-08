@@ -48,15 +48,29 @@
     if (!target) { ui.targetHeading.textContent = "Select a sprite"; return; }
     ui.targetHeading.textContent = target.isStage ? "Stage properties" : `${target.name || "Sprite"} properties`; addField("Name", "name", target.name || "", "text");
     if (!target.isStage) {
-      [ ["X position", "x"], ["Y position", "y"], ["Size (%)", "size"], ["Direction (°)", "direction"], ["Volume (%)", "volume"] ].forEach(([label, key]) => addField(label, key, target[key]));
+      [["X position","x"],["Y position","y"],["Size (%)","size"],["Direction (°)","direction"],["Volume (%)","volume"]].forEach(([label,key]) => addField(label,key,target[key]));
       ui.visible.checked = target.visible !== false; ui.visible.onchange = () => { target.visible = ui.visible.checked; syncJson(); renderSuggestions(); };
     }
   }
   function syncJson() { ui.json.value = JSON.stringify(project, null, 2); ui.jsonMessage.textContent = "Properties updated."; }
   function mediaEntries(data = project) {
-    const out = []; data.targets.forEach((target, targetIndex) => [["Costume", target.costumes], ["Sound", target.sounds]].forEach(([kind, list]) => {
-      if (Array.isArray(list)) list.forEach((media, mediaIndex) => out.push({ target, targetIndex, kind, media, mediaIndex }));
+    const out = []; data.targets.forEach((target, targetIndex) => [["Costume",target.costumes],["Sound",target.sounds]].forEach(([kind,list]) => {
+      if (Array.isArray(list)) list.forEach((media,mediaIndex) => out.push({target,targetIndex,kind,media,mediaIndex}));
     })); return out;
+  }
+  async function fetchAsset(path) {
+    const encoded = path.split("/").map(encodeURIComponent).join("/");
+    const sources = [
+      `https://assets.turbowarp.org/${encoded}`,
+      `https://assets.scratch.mit.edu/internalapi/asset/${encoded}/get/`
+    ];
+    for (const url of sources) {
+      try {
+        const response = await fetch(url, { mode: "cors" });
+        if (response.ok) return await response.blob();
+      } catch (_) {}
+    }
+    return null;
   }
   async function renderAssets() {
     clearUrls(); ui.assetList.replaceChildren(); const entries = mediaEntries();
@@ -64,133 +78,135 @@
     for (const entry of entries) {
       const card = document.createElement("article"); card.className = "asset"; const preview = document.createElement("div"); preview.className = "asset-preview";
       const path = entry.media.md5ext || (entry.media.assetId && entry.media.dataFormat ? `${entry.media.assetId}.${entry.media.dataFormat}` : "");
-      const blob = path && zip.files[path] ? await zip.file(path).async("blob") : null;
+      let blob = path && zip.files[path] ? await zip.file(path).async("blob") : null;
+      if (!blob && path) blob = await fetchAsset(path);
       if (blob) {
         const url = URL.createObjectURL(blob); objectUrls.push(url); const fmt = String(entry.media.dataFormat || "").toLowerCase();
-        if (["png", "svg", "jpg", "jpeg", "gif", "webp"].includes(fmt) || entry.kind === "Costume") { const image = document.createElement("img"); image.src = url; image.alt = entry.media.name || "Costume preview"; preview.append(image); }
+        if (["png","svg","jpg","jpeg","gif","webp"].includes(fmt) || entry.kind === "Costume") { const image = document.createElement("img"); image.src = url; image.alt = entry.media.name || "Costume preview"; preview.append(image); }
         else { const audio = document.createElement("audio"); audio.controls = true; audio.src = url; preview.append(audio); }
       } else preview.textContent = "Asset unavailable";
       const name = document.createElement("div"); name.className = "asset-name"; name.textContent = entry.media.name || entry.media.md5ext || "Untitled asset";
       const kind = document.createElement("div"); kind.className = "asset-kind"; kind.textContent = `${entry.kind} · ${entry.target.name || "Stage"}`;
       const actions = document.createElement("div"); actions.className = "asset-actions"; const replace = document.createElement("label"); replace.className = "button small-button file-label"; replace.textContent = "Replace";
       const input = document.createElement("input"); input.type = "file"; input.className = "hidden"; input.accept = entry.kind === "Costume" ? "image/*,.svg" : "audio/*,.wav,.mp3";
-      input.addEventListener("change", async () => { if (!input.files[0]) return; try { await replaceAsset(entry, input.files[0]); } catch (error) { setNotice(error.message || "Could not replace the asset.", true); } });
-      replace.append(input); actions.append(replace); card.append(preview, name, kind, actions); ui.assetList.append(card);
+      input.addEventListener("change", async () => { if (!input.files[0]) return; try { await replaceAsset(entry,input.files[0]); } catch (error) { setNotice(error.message || "Could not replace the asset.",true); } });
+      replace.append(input); actions.append(replace); card.append(preview,name,kind,actions); ui.assetList.append(card);
     }
   }
-  async function replaceAsset(entry, file) {
-    const extension = (file.name.split(".").pop() || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-    const allowed = entry.kind === "Costume" ? ["png", "svg", "jpg", "jpeg", "gif", "webp"] : ["wav", "mp3", "ogg", "m4a"];
+  async function replaceAsset(entry,file) {
+    const extension = (file.name.split(".").pop() || "").toLowerCase().replace(/[^a-z0-9]/g,"");
+    const allowed = entry.kind === "Costume" ? ["png","svg","jpg","jpeg","gif","webp"] : ["wav","mp3","ogg","m4a"];
     if (!allowed.includes(extension)) throw new Error(`Unsupported ${entry.kind.toLowerCase()} format. Choose ${allowed.join(", ")}.`);
-    const assetId = `springflake-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, md5ext = `${assetId}.${extension}`;
-    zip.file(md5ext, file); entry.media.assetId = assetId; entry.media.dataFormat = extension; entry.media.md5ext = md5ext;
-    if (file.name) entry.media.name = file.name.replace(/\.[^.]+$/, ""); await writeProjectJson(); syncJson(); await renderAssets(); setNotice(`Replaced ${entry.kind.toLowerCase()} asset “${entry.media.name}”.`);
+    const assetId = `springflake-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,8)}`, md5ext = `${assetId}.${extension}`;
+    zip.file(md5ext,file); entry.media.assetId = assetId; entry.media.dataFormat = extension; entry.media.md5ext = md5ext;
+    if (file.name) entry.media.name = file.name.replace(/\.[^.]+$/,""); await writeProjectJson(); syncJson(); await renderAssets(); setNotice(`Replaced ${entry.kind.toLowerCase()} asset “${entry.media.name}”.`);
   }
-  async function writeProjectJson() { zip.file("project.json", JSON.stringify(project)); }
+  async function writeProjectJson() { zip.file("project.json",JSON.stringify(project)); }
   function renderTabs() {
     document.querySelectorAll(".tab").forEach((tab) => tab.addEventListener("click", () => {
-      document.querySelectorAll(".tab").forEach((item) => item.classList.toggle("active", item === tab));
-      document.querySelectorAll(".tab-content").forEach((section) => section.classList.toggle("active", section.id === tab.dataset.tab));
+      document.querySelectorAll(".tab").forEach((item) => item.classList.toggle("active",item === tab));
+      document.querySelectorAll(".tab-content").forEach((section) => section.classList.toggle("active",section.id === tab.dataset.tab));
     }));
   }
   async function openLocal(file) {
     if (!window.JSZip) throw new Error("The archive library did not load. Check your connection and refresh."); setNotice(`Opening ${file.name}…`);
     const archive = await JSZip.loadAsync(file), projectFile = archive.file("project.json");
     if (!projectFile) throw new Error("This archive does not contain project.json and may not be a valid .sb3 file.");
-    setProject(JSON.parse(await projectFile.async("text")), archive, file.name.replace(/\.sb3$/i, ""));
+    setProject(JSON.parse(await projectFile.async("text")),archive,file.name.replace(/\.sb3$/i,""));
   }
   function extractProjectId(input) {
     const match = input.trim().match(/(?:projects\/)?(\d{1,20})(?:\D|$)/);
     if (!match) throw new Error("Enter a Scratch project ID or a URL such as https://scratch.mit.edu/projects/123456789/."); return match[1];
   }
-  async function fetchProjectJson(url, label) {
-    const response = await fetch(url, { mode: "cors" });
+  async function getProjectToken(id) {
+    try {
+      const response = await fetch(`https://api.scratch.mit.edu/projects/${encodeURIComponent(id)}`,{mode:"cors"});
+      if (!response.ok) return null;
+      const metadata = await response.json();
+      return metadata.project_token || null;
+    } catch (_) { return null; }
+  }
+  async function fetchJson(url,label) {
+    const response = await fetch(url,{mode:"cors",cache:"no-store"});
     if (!response.ok) throw new Error(`${label}: HTTP ${response.status}`);
     const data = await response.json(); validateProject(data); return data;
   }
   async function fetchPublicProject(id) {
-    const attempts = [
-      { name: "TurboWarp project service", url: `https://projects-service.turbowarp.org/projects/${encodeURIComponent(id)}` },
-      { name: "Scratch", url: `https://projects.scratch.mit.edu/${encodeURIComponent(id)}` }
-    ];
+    setNotice(`Checking project ${id}…`);
+    const token = await getProjectToken(id);
+    const attempts = [];
+    if (token) attempts.push({name:"Scratch project service",url:`https://projects.scratch.mit.edu/${encodeURIComponent(id)}?token=${encodeURIComponent(token)}`});
+    attempts.push(
+      {name:"TurboWarp public project service",url:`https://projects.turbowarp.org/${encodeURIComponent(id)}?token=${encodeURIComponent(token || "")}`},
+      {name:"TurboWarp project service",url:`https://projects-service.turbowarp.org/projects/${encodeURIComponent(id)}`}
+    );
     const failures = [];
     for (const source of attempts) {
-      try { return { data: await fetchProjectJson(source.url, source.name), source: source.name }; }
-      catch (error) {
-        if (error.message.includes("valid Scratch project")) throw error;
-        failures.push(`${source.name}: ${error.message || "network/CORS error"}`);
-        if (source.name === "TurboWarp project service") setNotice("TurboWarp's project service could not be reached; trying Scratch directly…");
-      }
+      try { return {data:await fetchJson(source.url,source.name),source:source.name}; }
+      catch (error) { failures.push(`${source.name}: ${error.message || "network/CORS error"}`); }
     }
-    throw new Error(`Could not load the public project. ${failures.join("; ")}. Try again, or download the .sb3 from Scratch and upload it here.`);
+    throw new Error(`Could not load the public project. ${failures.join("; ")}. Make sure the project is shared/public, then retry; or upload its downloaded .sb3 file.`);
   }
   async function loadPublic(input) {
     if (!window.JSZip) throw new Error("The archive library did not load. Check your connection and refresh.");
-    const id = extractProjectId(input); ui.load.disabled = true; ui.load.textContent = "Loading…"; setNotice(`Fetching public project ${id}…`);
+    const id = extractProjectId(input); ui.load.disabled = true; ui.load.textContent = "Loading…";
     try {
-      const { data, source } = await fetchPublicProject(id), archive = new JSZip(), assets = new Map();
-      mediaEntries(data).forEach(({ media }) => { const path = media.md5ext || (media.assetId && media.dataFormat ? `${media.assetId}.${media.dataFormat}` : ""); if (path) assets.set(path, media); });
-      await Promise.all([...assets.keys()].map(async (path) => {
-        const encoded = path.split("/").map(encodeURIComponent).join("/"), response = await fetch(`https://assets.scratch.mit.edu/${encoded}`, { mode: "cors" });
-        if (!response.ok) throw new Error(`Project data loaded, but the Scratch asset host returned HTTP ${response.status} for ${path}. Try uploading the downloaded .sb3 instead.`);
-        archive.file(path, await response.blob());
-      }));
-      archive.file("project.json", JSON.stringify(data)); setProject(data, archive, `scratch-${id}`);
-      if (source !== "Scratch") setNotice("Project loaded through TurboWarp's public project service. Your edits are handled in your browser.");
+      const {data,source} = await fetchPublicProject(id), archive = new JSZip(), assets = new Map();
+      mediaEntries(data).forEach(({media}) => { const path = media.md5ext || (media.assetId && media.dataFormat ? `${media.assetId}.${media.dataFormat}` : ""); if (path) assets.set(path,media); });
+      await Promise.all([...assets.keys()].map(async (path) => { const blob = await fetchAsset(path); if (blob) archive.file(path,blob); }));
+      archive.file("project.json",JSON.stringify(data)); setProject(data,archive,`scratch-${id}`);
+      setNotice(source === "TurboWarp public project service" || source === "TurboWarp project service" ? "Project loaded through a TurboWarp public-project service. Your edits are handled in your browser." : "Project loaded from Scratch's public project service.");
     } finally { ui.load.disabled = false; ui.load.textContent = "Load project"; }
   }
   function makeSuggestions() {
-    const suggestions = [];
-    project.targets.forEach((target, index) => {
-      if (target.isStage) return; const label = target.name || `Sprite ${index + 1}`;
-      const add = (key, title, detail, nextValue) => suggestions.push({ id: `${index}-${key}`, index, key, nextValue, title, detail, label, automatic: true });
-      if (typeof target.x === "number" && Math.abs(target.x) > 240) add("x", `Bring ${label} onto the stage`, `Its X position is ${target.x}; Scratch's stage spans about −240 to 240.`, Math.sign(target.x) * 240);
-      if (typeof target.y === "number" && Math.abs(target.y) > 180) add("y", `Bring ${label} onto the stage`, `Its Y position is ${target.y}; Scratch's stage spans about −180 to 180.`, Math.sign(target.y) * 180);
-      if (typeof target.size === "number" && (target.size < 1 || target.size > 500)) add("size", `Set a usable size for ${label}`, `The current size is ${target.size}%. Set it within a visible range.`, Math.min(500, Math.max(1, target.size)));
-      if (typeof target.direction === "number" && (target.direction < -180 || target.direction > 180)) add("direction", `Normalize ${label}'s direction`, `The direction is ${target.direction}°. Bring it into the −180° to 180° range.`, ((target.direction + 180) % 360 + 360) % 360 - 180);
-      if (typeof target.volume === "number" && (target.volume < 0 || target.volume > 100)) add("volume", `Keep ${label}'s volume in range`, `The volume is ${target.volume}%. Set it between 0 and 100%.`, Math.max(0, Math.min(100, target.volume)));
-      if (/^(sprite\s*\d*|costume\s*\d*|untitled)$/i.test(label.trim())) add("name", `Give ${label} a memorable name`, "A descriptive sprite name makes scripts easier to understand. This quick fix renames it to Character.", "Character");
+    const suggestions=[];
+    project.targets.forEach((target,index)=>{
+      if(target.isStage)return; const label=target.name||`Sprite ${index+1}`;
+      const add=(key,title,detail,nextValue)=>suggestions.push({id:`${index}-${key}`,index,key,nextValue,title,detail,label,automatic:true});
+      if(typeof target.x===\"number\"&&Math.abs(target.x)>240)add("x",`Bring ${label} onto the stage`,`Its X position is ${target.x}; the stage spans about −240 to 240.`,Math.sign(target.x)*240);
+      if(typeof target.y===\"number\"&&Math.abs(target.y)>180)add("y",`Bring ${label} onto the stage`,`Its Y position is ${target.y}; the stage spans about −180 to 180.`,Math.sign(target.y)*180);
+      if(typeof target.size===\"number\"&&(target.size<1||target.size>500))add("size",`Set a usable size for ${label}`,`The current size is ${target.size}%. Set it within a visible range.`,Math.min(500,Math.max(1,target.size)));
+      if(typeof target.direction===\"number\"&&(target.direction<-180||target.direction>180))add("direction",`Normalize ${label}'s direction`,`The direction is ${target.direction}°. Bring it into −180° to 180°.`,((target.direction+180)%360+360)%360-180);
+      if(typeof target.volume===\"number\"&&(target.volume<0||target.volume>100))add("volume",`Keep ${label}'s volume in range`,`The volume is ${target.volume}%. Set it between 0 and 100%.`,Math.max(0,Math.min(100,target.volume)));
+      if(/^(sprite\s*\d*|costume\s*\d*|untitled)$/i.test(label.trim()))add("name",`Give ${label} a memorable name`,"A descriptive sprite name makes scripts easier to understand.","Character");
     });
-    const sprites = project.targets.filter((target) => !target.isStage);
-    if (sprites.length > 1) suggestions.push({ id: "idea-roles", title: "Give each sprite a clear role", detail: `There are ${sprites.length} sprites. Try naming each by its role and keeping its scripts focused.`, automatic: false });
-    if (sprites.some((target) => (target.costumes || []).length > 1)) suggestions.push({ id: "idea-costumes", title: "Add a little movement", detail: "Some sprites have multiple costumes. Try switching costumes in a short loop or on a key press.", automatic: false });
-    if (project.targets.some((target) => Array.isArray(target.sounds) && target.sounds.length)) suggestions.push({ id: "idea-sound", title: "Make sound part of the feedback", detail: "Try playing a short sound when a player scores, clicks a button, or reaches a new scene.", automatic: false });
-    if (!suggestions.length) suggestions.push({ id: "idea-start", title: "Add a welcoming first moment", detail: "Try a green-flag intro: show a title, wait for a click or key press, then start the main action.", automatic: false });
+    const sprites=project.targets.filter((target)=>!target.isStage);
+    if(sprites.length>1)suggestions.push({id:"idea-roles",title:"Give each sprite a clear role",detail:`There are ${sprites.length} sprites. Try naming each by its role and keeping its scripts focused.`,automatic:false});
+    if(sprites.some((target)=>(target.costumes||[]).length>1))suggestions.push({id:"idea-costumes",title:"Add a little movement",detail:"Some sprites have multiple costumes. Try switching costumes in a short loop or on a key press.",automatic:false});
+    if(project.targets.some((target)=>Array.isArray(target.sounds)&&target.sounds.length))suggestions.push({id:"idea-sound",title:"Make sound part of the feedback",detail:"Try playing a short sound when a player scores, clicks a button, or reaches a new scene.",automatic:false});
+    if(!suggestions.length)suggestions.push({id:"idea-start",title:"Add a welcoming first moment",detail:"Try a green-flag intro: show a title, wait for a click or key press, then start the main action.",automatic:false});
     return suggestions;
   }
   function renderSuggestions() {
-    currentSuggestions = makeSuggestions(); ui.suggestions.replaceChildren();
-    currentSuggestions.forEach((suggestion) => {
-      const card = document.createElement("article"); card.className = "suggestion"; const check = document.createElement("input"); check.type = "checkbox"; check.checked = suggestion.automatic; check.disabled = !suggestion.automatic; check.setAttribute("aria-label", `Select ${suggestion.title}`);
-      const content = document.createElement("div"), title = document.createElement("strong"), detail = document.createElement("p"), tag = document.createElement("span");
-      title.textContent = suggestion.title; detail.textContent = suggestion.detail; tag.className = "suggestion-tag"; tag.textContent = suggestion.automatic ? `Quick fix · ${suggestion.label}` : "Creative idea";
-      content.append(title, detail, tag); card.append(check, content); ui.suggestions.append(card); suggestion.checkbox = check;
+    currentSuggestions=makeSuggestions(); ui.suggestions.replaceChildren();
+    currentSuggestions.forEach((suggestion)=>{
+      const card=document.createElement("article"); card.className="suggestion"; const check=document.createElement("input"); check.type="checkbox"; check.checked=suggestion.automatic; check.disabled=!suggestion.automatic;
+      const content=document.createElement("div"),title=document.createElement("strong"),detail=document.createElement("p"),tag=document.createElement("span");
+      title.textContent=suggestion.title; detail.textContent=suggestion.detail; tag.className="suggestion-tag"; tag.textContent=suggestion.automatic?`Quick fix · ${suggestion.label}`:"Creative idea";
+      content.append(title,detail,tag); card.append(check,content); ui.suggestions.append(card); suggestion.checkbox=check;
     });
-    ui.applySuggestions.disabled = !currentSuggestions.some((item) => item.automatic); ui.applySuggestions.textContent = ui.applySuggestions.disabled ? "No automatic fixes" : "Apply selected fixes";
+    ui.applySuggestions.disabled=!currentSuggestions.some((item)=>item.automatic); ui.applySuggestions.textContent=ui.applySuggestions.disabled?"No automatic fixes":"Apply selected fixes";
   }
   function applySuggestions() {
-    const selected = currentSuggestions.filter((item) => item.automatic && item.checkbox.checked);
-    if (!selected.length) { setNotice("Select one or more quick fixes first."); return; }
-    selected.forEach((item) => { if (project.targets[item.index]) project.targets[item.index][item.key] = item.nextValue; });
-    syncJson(); renderTargets(); renderSuggestions(); setNotice(`Applied ${selected.length} fix${selected.length === 1 ? "" : "es"}. Download the edited .sb3 when you're ready.`);
+    const selected=currentSuggestions.filter((item)=>item.automatic&&item.checkbox.checked);
+    if(!selected.length){setNotice("Select one or more quick fixes first.");return;}
+    selected.forEach((item)=>{if(project.targets[item.index])project.targets[item.index][item.key]=item.nextValue;});
+    syncJson(); renderTargets(); renderSuggestions(); setNotice(`Applied ${selected.length} fix${selected.length===1?"":"es"}. Download the edited .sb3 when you're ready.`);
   }
   async function download() {
-    if (!project || !zip) return;
-    try {
-      await writeProjectJson(); ui.download.disabled = true; ui.download.textContent = "Preparing…";
-      const blob = await zip.generateAsync({ type: "blob", compression: "DEFLATE", compressionOptions: { level: 6 }, mimeType: "application/zip" });
-      const url = URL.createObjectURL(blob), link = document.createElement("a"); link.href = url; link.download = `${cleanName(sourceName)}-springflake.sb3`; document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000);
+    if(!project||!zip)return;
+    try{
+      await writeProjectJson(); ui.download.disabled=true; ui.download.textContent="Preparing…";
+      const blob=await zip.generateAsync({type:"blob",compression:"DEFLATE",compressionOptions:{level:6},mimeType:"application/zip"});
+      const url=URL.createObjectURL(blob),link=document.createElement("a"); link.href=url; link.download=`${cleanName(sourceName)}-springflake.sb3`; document.body.append(link); link.click(); link.remove(); setTimeout(()=>URL.revokeObjectURL(url),30000);
       setNotice("Your edited .sb3 is ready. Open it in Scratch to check your project.");
-    } catch (error) { setNotice(`Could not create the .sb3: ${error.message}`, true); }
-    finally { ui.download.disabled = false; ui.download.textContent = "Download edited .sb3"; }
+    }catch(error){setNotice(`Could not create the .sb3: ${error.message}`,true);}
+    finally{ui.download.disabled=false;ui.download.textContent="Download edited .sb3";}
   }
-  ui.file.addEventListener("change", async () => { const file = ui.file.files && ui.file.files[0]; if (!file) return; try { await openLocal(file); } catch (error) { setNotice(error.message || "Could not open this project.", true); } ui.file.value = ""; });
-  ui.load.addEventListener("click", async () => { try { await loadPublic(ui.id.value); } catch (error) { setNotice(error.message || "Could not load the public project.", true); } });
-  ui.id.addEventListener("keydown", (event) => { if (event.key === "Enter") ui.load.click(); });
-  ui.download.addEventListener("click", download); ui.applySuggestions.addEventListener("click", applySuggestions); ui.refreshSuggestions.addEventListener("click", renderSuggestions);
-  $("#apply-json").addEventListener("click", () => {
-    try { const parsed = JSON.parse(ui.json.value); validateProject(parsed); project = parsed; currentTarget = -1; writeProjectJson(); ui.jsonMessage.textContent = "Valid project JSON applied."; renderTargets(); renderAssets(); renderSuggestions(); setNotice("Project JSON applied. Download the updated project when ready."); }
-    catch (error) { ui.jsonMessage.textContent = ""; setNotice(`JSON not applied: ${error.message}`, true); }
-  });
+  ui.file.addEventListener("change",async()=>{const file=ui.file.files&&ui.file.files[0];if(!file)return;try{await openLocal(file);}catch(error){setNotice(error.message||"Could not open this project.",true);}ui.file.value="";});
+  ui.load.addEventListener("click",async()=>{try{await loadPublic(ui.id.value);}catch(error){setNotice(error.message||"Could not load the public project.",true);}});
+  ui.id.addEventListener("keydown",(event)=>{if(event.key==="Enter")ui.load.click();});
+  ui.download.addEventListener("click",download); ui.applySuggestions.addEventListener("click",applySuggestions); ui.refreshSuggestions.addEventListener("click",renderSuggestions);
+  $("#apply-json").addEventListener("click",()=>{try{const parsed=JSON.parse(ui.json.value);validateProject(parsed);project=parsed;currentTarget=-1;writeProjectJson();ui.jsonMessage.textContent="Valid project JSON applied.";renderTargets();renderAssets();renderSuggestions();setNotice("Project JSON applied. Download the updated project when ready.");}catch(error){ui.jsonMessage.textContent="";setNotice(`JSON not applied: ${error.message}`,true);}});
   renderTabs();
 })();
