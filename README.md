@@ -1,20 +1,19 @@
-# Scratch Project Editor
+# springflake
 
-A static, browser-based Scratch SB3 editor designed for GitHub Pages. It does not need a server or build step.
+A cheerful, browser-based workshop for Scratch projects. Open a local `.sb3` file or load a public Scratch project by URL/ID, review project-specific ideas and quick fixes, edit sprites and assets, and download an updated `.sb3`.
 
 ## Use
 
 1. Serve the repository root with GitHub Pages (or open it through a local static web server).
-2. Select a local `.sb3` file, or enter a public Scratch project ID/URL and choose **Load project**.
-3. Edit sprite/stage properties, replace costume or sound files, or edit the raw `project.json`.
-4. Choose **Download .sb3** and open the downloaded archive in Scratch to validate it.
+2. Select an `.sb3` project file or enter a public Scratch project URL/ID.
+3. Review the **Ideas & fixes** tab. Select any offered automatic fixes and choose **Apply selected fixes**. Creative ideas are suggestions for building in Scratch and do not modify the project.
+4. Optionally edit sprite/stage properties, replace costume or sound files, or edit the raw `project.json`.
+5. Choose **Download edited .sb3** and open the downloaded project in Scratch to validate it.
 
-The app reads and writes local project files in the browser. Public-project loading fetches project JSON and media directly from Scratch's public hosts, so browser CORS/network availability may vary. JSZip is loaded from jsDelivr to unpack and generate the SB3 archive; an internet connection is required for that library unless it is self-hosted.
+Springflake currently suggests common, deterministic fixes for sprites positioned outside the stage, out-of-range settings, and generic sprite names. It also offers project-specific creative prompts. It does not claim to use AI, and it never applies changes until you choose to apply them.
 
-## Supported edits
+## Privacy and compatibility
 
-- Sprite and stage names; sprite position, size, direction, volume, and visibility.
-- Direct JSON editing with validation before applying.
-- Replace a referenced costume (PNG, SVG, JPEG, GIF, WebP) or sound (WAV, MP3, OGG, M4A). Existing project assets are preserved when exporting.
+Local project files are processed in your browser and are not uploaded or stored by this page. Loading a public project fetches project JSON and media from Scratch's public hosts, so browser CORS/network availability may vary. JSZip is loaded from jsDelivr to unpack and generate SB3 archives; an internet connection is required unless you self-host the library.
 
-Projects are not uploaded or saved by this page. Keep a backup of important projects and check the exported result in Scratch before sharing.
+Keep a backup of important projects and check exported files in Scratch before sharing. Springflake edits Scratch project data and assets; it is an independent editor, not an official Scratch product.
