@@ -110,18 +110,43 @@
     const value = input.trim(); const match = value.match(/(?:projects\/)?(\d{1,20})(?:\D|$)/);
     if (!match) throw new Error("Enter a Scratch project ID or a URL such as https://scratch.mit.edu/projects/123456789/."); return match[1];
   }
+  async function fetchPublicProject(id) {
+    const sources = [
+      { name: "Scratch", url: `https://projects.scratch.mit.edu/${encodeURIComponent(id)}` },
+      { name: "TurboWarp's public project service", url: `https://projects.turbowarp.org/${encodeURIComponent(id)}` }
+    ];
+    const failures = [];
+    for (const source of sources) {
+      try {
+        const response = await fetch(source.url, { mode: "cors" });
+        if (!response.ok) {
+          failures.push(`${source.name}: HTTP ${response.status}`);
+          if (source.name === "Scratch" && response.status === 403) setNotice("Scratch refused the browser request. Trying the public TurboWarp project service…");
+          continue;
+        }
+        const data = await response.json(); validateProject(data);
+        return { data, source: source.name };
+      } catch (error) {
+        if (error.message && error.message.includes("valid Scratch project")) throw error;
+        failures.push(`${source.name}: ${error.message || "network or CORS error"}`);
+      }
+    }
+    throw new Error(`Could not load this public project. ${failures.join("; ")}. You can still download the .sb3 from Scratch and upload it here.`);
+  }
   async function loadPublic(input) {
     if (!window.JSZip) throw new Error("The archive library did not load. Check your connection and refresh."); const id = extractProjectId(input); ui.load.disabled = true; ui.load.textContent = "Loading…";
-    setNotice(`Fetching public project ${id} from Scratch…`);
+    setNotice(`Fetching public project ${id}…`);
     try {
-      const response = await fetch(`https://projects.scratch.mit.edu/${encodeURIComponent(id)}`, { mode: "cors" });
-      if (!response.ok) throw new Error(`Scratch returned HTTP ${response.status}. Check the project ID and make sure the project is public.`);
-      const data = await response.json(); validateProject(data); const archive = new JSZip(); const uniqueAssets = new Map();
+      const { data, source } = await fetchPublicProject(id); const archive = new JSZip(); const uniqueAssets = new Map();
       mediaEntriesFor(data).forEach(({ media }) => { const path = media.md5ext || (media.assetId && media.dataFormat ? `${media.assetId}.${media.dataFormat}` : ""); if (path) uniqueAssets.set(path, media); });
       await Promise.all([...uniqueAssets.keys()].map(async (path) => {
-        const encoded = path.split("/").map(encodeURIComponent).join("/"); const assetResponse = await fetch(`https://assets.scratch.mit.edu/${encoded}`, { mode: "cors" });
-        if (!assetResponse.ok) throw new Error(`Could not fetch asset ${path} (HTTP ${assetResponse.status}).`); archive.file(path, await assetResponse.blob());
-      })); archive.file("project.json", JSON.stringify(data)); setProject(data, archive, `scratch-${id}`);
+        const encoded = path.split("/").map(encodeURIComponent).join("/");
+        const assetResponse = await fetch(`https://assets.scratch.mit.edu/${encoded}`, { mode: "cors" });
+        if (!assetResponse.ok) throw new Error(`Project JSON loaded, but Scratch's asset host returned HTTP ${assetResponse.status} for ${path}. Try uploading the downloaded .sb3 instead.`);
+        archive.file(path, await assetResponse.blob());
+      }));
+      archive.file("project.json", JSON.stringify(data)); setProject(data, archive, `scratch-${id}`);
+      if (source !== "Scratch") setNotice("Project loaded through TurboWarp's public project service because Scratch refused the direct browser request. Assets and edits are handled in your browser.");
     } finally { ui.load.disabled = false; ui.load.textContent = "Load project"; }
   }
   function mediaEntriesFor(data) {

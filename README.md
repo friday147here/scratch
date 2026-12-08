@@ -12,8 +12,12 @@ A cheerful, browser-based workshop for Scratch projects. Open a local `.sb3` fil
 
 Springflake currently suggests common, deterministic fixes for sprites positioned outside the stage, out-of-range settings, and generic sprite names. It also offers project-specific creative prompts. It does not claim to use AI, and it never applies changes until you choose to apply them.
 
+## Public project links
+
+Some browsers receive HTTP 403 when requesting project data directly from Scratch. Springflake now tries Scratch first, then falls back to the public TurboWarp project service for project JSON. This fallback is an unofficial third-party service and may be unavailable; if it fails, download the project from Scratch and use the `.sb3` upload option. Costume and sound assets are retrieved from Scratch's asset host.
+
 ## Privacy and compatibility
 
-Local project files are processed in your browser and are not uploaded or stored by this page. Loading a public project fetches project JSON and media from Scratch's public hosts, so browser CORS/network availability may vary. JSZip is loaded from jsDelivr to unpack and generate SB3 archives; an internet connection is required unless you self-host the library.
+Local project files are processed in your browser and are not uploaded or stored by this page. Loading a public project contacts Scratch's public hosts and, if needed, the TurboWarp project service. Browser CORS/network availability may vary. JSZip is loaded from jsDelivr to unpack and generate SB3 archives; an internet connection is required unless you self-host the library.
 
 Keep a backup of important projects and check exported files in Scratch before sharing. Springflake edits Scratch project data and assets; it is an independent editor, not an official Scratch product.
